@@ -1,34 +1,22 @@
 # Moov — Fabric Inventory
 
-A mobile-first, Arabic-first fabric inventory and cutting-usage system for zebra and roller-blind workshops.
+Arabic-first inventory management for zebra and curtain fabric rolls.
 
-## Current phase
+## Current prototype
+- Responsive dashboard with Arabic/English and light/dark themes.
+- Manage fabric models, shades, and individually numbered rolls.
+- Record withdrawals against a selected roll and prevent taking more than its available meters.
+- Record staff name and optional customer name.
+- Edit or delete today's withdrawals only; historical withdrawals remain locked.
+- Track remaining meters and withdrawal activity.
+- Filter withdrawal totals by today, last 7 days, current month, or a custom date range.
+- Export the inventory list as CSV, compatible with spreadsheet applications.
+- Fabric remnants/offcuts are intentionally not tracked as stock in this phase. Using an offcut does not create another stock deduction.
 
-The first phase focuses on the interface and core inventory workflow:
-- Dashboard for workshop owners and staff.
-- Fabric models and shades.
-- Individual fabric rolls and available meter quantities.
-- Withdrawals from a selected roll.
-- Staff permissions and an activity history.
-- Excel import/export for inventory.
+## Important storage limitation
+This prototype currently stores records in the browser's local storage on the current device and browser. It is **not** a shared multi-user system, has no authentication or server database, and does not synchronize between devices. Do not use it as the shop's authoritative stock ledger until shared database persistence, authentication/permissions, backups, and concurrency-safe stock updates are implemented and tested.
 
-## Deferred for a later phase
+The PWA shell may load as an installed web app, but offline inventory entry and cross-device synchronization are not implemented.
 
-- Offline data entry and multi-device synchronization.
-- Background synchronization and conflict handling.
-
-For now, the system will be developed and tested as an online-first application. No real stock data should be entered until authentication, database persistence, permissions, and backups have been implemented and tested.
-
-## Technical direction
-
-- React + TypeScript + Vite.
-- Progressive Web App foundation for phones and computers.
-- Arabic RTL by default, with English and light/dark themes.
-- Central database and authentication will be added before real-world use.
-
-## Important inventory rules
-
-- Every roll is tracked individually.
-- A withdrawal reduces the selected roll's available meters.
-- Fabric offcuts are not tracked in the first phase. Reusing an offcut does not create another stock deduction.
-- A withdrawal can be edited only on the same day, according to the agreed permissions.
+## Validation
+A GitHub Actions workflow is included to run `npm run build` on pushes and pull requests. A successful run is required before treating this branch as build-verified.
