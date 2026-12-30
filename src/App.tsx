@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 
 type Language = 'ar' | 'en'
 type Section = 'dashboard' | 'inventory' | 'withdrawals' | 'activity'
@@ -171,7 +172,7 @@ export default function App() {
   }
   const rollLabel=(r:Roll)=>{const s=store.shades.find(x=>x.id===r.shadeId),m=store.models.find(x=>x.id===s?.modelId);return r.number+' · '+(m?.name??'')+' / '+(s?.name??'')}
   const nav: {id:Section;icon:string;label:string}[]=[{id:'dashboard',icon:'⌂',label:t.dashboard},{id:'inventory',icon:'▤',label:t.inventory},{id:'withdrawals',icon:'↘',label:t.withdrawals},{id:'activity',icon:'◷',label:t.activity}]
-  const Field=({label,children}:{label:string;children:React.ReactNode})=><label className="field"><span>{label}</span>{children}</label>
+  const Field=({label,children}:{label:string;children:ReactNode})=><label className="field"><span>{label}</span>{children}</label>
   return <main className={dark?'app dark':'app'} dir={ar?'rtl':'ltr'} lang={language}>
     <header className="topbar"><div className="brand"><div className="brand-mark">M</div><div><strong>Moov</strong><span>{t.subtitle}</span></div></div><div className="toolbar"><button className="icon-button" onClick={()=>setDark(!dark)} aria-label={t.theme}>{dark?'☀':'☾'}</button><button className="language-button" onClick={()=>setLanguage(ar?'en':'ar')}>{ar?'EN':'عربي'}</button></div></header>
     <div className="workspace"><aside className="sidebar"><div className="nav-caption">{t.dashboard}</div><nav>{nav.map(n=><button key={n.id} className={section===n.id?'nav-item active':'nav-item'} onClick={()=>setSection(n.id)}><span className="nav-icon">{n.icon}</span><span>{n.label}</span></button>)}</nav><div className="sidebar-note"><span className="note-icon">!</span><strong>{ar?'تنبيه التخزين':'Storage notice'}</strong><p>{t.localWarning}</p></div></aside>
