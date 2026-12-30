@@ -1,0 +1,33 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
+
+:root { font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; color: #18243a; background: #f4f6fa; font-synthesis: none; text-rendering: optimizeLegibility; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; }
+button { font: inherit; cursor: pointer; }
+.app { min-height: 100vh; padding: 24px clamp(16px, 5vw, 72px) 28px; background: #f4f6fa; color: #18243a; transition: background .2s, color .2s; }
+.topbar { max-width: 1100px; margin: auto; display: flex; justify-content: space-between; align-items: center; }
+.brand, .toolbar { display: flex; align-items: center; gap: 12px; }
+.brand-mark { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: #14233b; color: #fff; font-weight: 700; font-size: 22px; }
+.brand strong, .brand span { display: block; }
+.brand strong { font-size: 18px; letter-spacing: .3px; }
+.brand span { color: #78849a; font-size: 12px; }
+.icon-button, .language-button { border: 1px solid #dce2ec; background: #fff; color: #24334d; border-radius: 12px; height: 40px; min-width: 42px; padding: 0 12px; }
+.welcome { max-width: 1100px; margin: clamp(58px, 10vh, 100px) auto 34px; }
+.eyebrow { color: #0d9488; font-size: 12px; font-weight: 700; letter-spacing: 1.4px; }
+h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.25; margin: 12px 0; letter-spacing: -.8px; }
+.welcome p { color: #6c7890; margin: 0; font-size: 16px; }
+.setup-card { max-width: 1100px; margin: 0 auto 20px; display: flex; gap: 14px; align-items: flex-start; background: #fff; border: 1px solid #e5eaf1; border-radius: 18px; padding: 22px; box-shadow: 0 10px 35px #18243a0a; }
+.status-dot { width: 11px; height: 11px; flex: 0 0 11px; margin-top: 8px; border-radius: 50%; background: #0d9488; box-shadow: 0 0 0 5px #0d94881a; }
+.setup-card h2 { font-size: 17px; margin: 0 0 5px; }
+.setup-card p { color: #758198; margin: 0; font-size: 14px; }
+.feature-grid { max-width: 1100px; margin: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.feature-card { background: #fff; border: 1px solid #e5eaf1; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 8px; min-height: 140px; }
+.feature-icon { color: #0d9488; font-size: 25px; }
+.feature-card strong { font-size: 15px; }
+.feature-card small { color: #7b879b; font-size: 12px; }
+footer { max-width: 1100px; margin: 28px auto 0; color: #8993a5; font-size: 12px; text-align: center; }
+.dark { background: #101a2b; color: #edf2fa; }
+.dark .brand-mark { background: #0d9488; }
+.dark .brand span, .dark .welcome p, .dark .setup-card p, .dark .feature-card small, .dark footer { color: #9eabc0; }
+.dark .icon-button, .dark .language-button, .dark .setup-card, .dark .feature-card { background: #1a2940; border-color: #2a3a54; color: #edf2fa; }
+@media (max-width: 650px) { .app { padding: 18px 16px 24px; } .welcome { margin-top: 58px; } .feature-grid { grid-template-columns: 1fr; } .feature-card { min-height: 110px; } }
