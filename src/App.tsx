@@ -11,7 +11,8 @@ type Activity = { id: string; action: string; details: string; date: string }
 type Store = { models: FabricModel[]; shades: Shade[]; rolls: Roll[]; withdrawals: Withdrawal[]; activities: Activity[] }
 const STORAGE_KEY = 'moov.inventory.v1'
 const emptyStore: Store = { models: [], shades: [], rolls: [], withdrawals: [], activities: [] }
-const today = () => new Date().toISOString().slice(0, 10)
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Amman', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const shiftDate = (date: string, days: number) => { const [year, month, day] = date.split('-').map(Number); const value = new Date(Date.UTC(year, month - 1, day + days)); return value.toISOString().slice(0, 10) }
 const uid = () => globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + Math.random().toString(16).slice(2)
 const copy = {
   ar: {
@@ -112,7 +113,8 @@ export default function App() {
   }
   const saveWithdrawal = () => {
     const qty=Number(withdrawMeters), roll=store.rolls.find(x=>x.id===withdrawRoll)
-    if (!roll || !Number.isFinite(qty) || qty<=0 || qty>roll.remainingMeters || !staff.trim()) { setNotice(t.invalid); return }
+    if (!roll || !Number.isFinite(qty) || qty<=0 || !staff.trim()) { setNotice(t.invalid); return }
+    if (!editing && qty>roll.remainingMeters) { setNotice(t.invalid); return }
     if (editing) {
       const old=store.withdrawals.find(x=>x.id===editing)
       if (!old || old.date!==today()) { setNotice(t.onlyToday); return }
@@ -160,7 +162,7 @@ export default function App() {
     const s=store.shades.find(x=>x.id===r.shadeId), m=store.models.find(x=>x.id===s?.modelId)
     return [r.number,s?.name,m?.name].some(v=>v?.toLowerCase().includes(query.toLowerCase()))
   }),[store,query])
-  const periodStart = range==='today'?today():range==='week'?new Date(Date.now()-6*86400000).toISOString().slice(0,10):range==='month'?today().slice(0,8)+'01':from
+  const periodStart = range==='today'?today():range==='week'?shiftDate(today(),-6):range==='month'?today().slice(0,8)+'01':from
   const periodEnd = range==='custom'?to:today()
   const periodWithdrawals=store.withdrawals.filter(w=>w.date>=periodStart&&w.date<=periodEnd)
   const periodTotal=periodWithdrawals.reduce((sum,w)=>sum+w.meters,0)
