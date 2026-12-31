@@ -343,3 +343,27 @@ end;
 $$;
 revoke all on function public.create_moov_shop(text) from public;
 grant execute on function public.create_moov_shop(text) to authenticated;
+
+
+-- The browser must never write the stock balance directly.
+-- New rolls always start with remaining_meters = initial_meters.
+create or replace function public.initialize_roll_balance()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.remaining_meters := new.initial_meters;
+  return new;
+end;
+$$;
+drop trigger if exists initialize_roll_balance_before_insert on public.fabric_rolls;
+create trigger initialize_roll_balance_before_insert
+before insert on public.fabric_rolls
+for each row execute function public.initialize_roll_balance();
+
+-- Supabase grants table privileges by default in many projects. Restrict
+-- browser updates to descriptive roll fields; SECURITY DEFINER withdrawal
+-- functions above can still update remaining_meters safely.
+revoke update on public.fabric_rolls from authenticated;
+grant update (shade_id, roll_number, initial_meters) on public.fabric_rolls to authenticated;
