@@ -76,7 +76,11 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     setBusy(true); setMessage('')
     const result = mode === 'login'
       ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
-      : await supabase.auth.signUp({ email: email.trim(), password })
+      : await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}` },
+        })
     setBusy(false)
     if (result.error) { setMessage(result.error.message); return }
     if (mode === 'signup' && !result.data.session) {
