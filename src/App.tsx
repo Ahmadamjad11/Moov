@@ -102,7 +102,7 @@ export default function App() {
     })
   }
   const reportError = (error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = error && typeof error === 'object' && 'message' in error ? String((error as {message:unknown}).message) : String(error)
     setNotice(ar ? 'تعذر حفظ العملية: '+message : 'Could not save: '+message)
   }
   const addActivity = async (action:string, details:string) => {
@@ -175,7 +175,6 @@ export default function App() {
     if(!window.confirm(t.confirmDelete)||!supabase)return
     try { if(shadeIds.length){const shadesDelete=await supabase.from('fabric_shades').delete().eq('shop_id',shopId).in('id',shadeIds);if(shadesDelete.error)throw shadesDelete.error} const {error}=await supabase.from('fabric_models').delete().eq('id',m.id).eq('shop_id',shopId);if(error)throw error;await addActivity('inventory.model_deleted',m.name);await refreshStore();setNotice(t.deleted) } catch(e){reportError(e)}
   }
-  const tDate = today()
   const filteredRolls = useMemo(()=>store.rolls.filter(r=>{
     const s=store.shades.find(x=>x.id===r.shadeId), m=store.models.find(x=>x.id===s?.modelId)
     return [r.number,s?.name,m?.name].some(v=>v?.toLowerCase().includes(query.toLowerCase()))
