@@ -175,7 +175,7 @@ begin
   if auth.uid() is null or not public.is_shop_member(p_shop_id) then
     raise exception 'not_authorized' using errcode = '42501';
   end if;
-  if p_meters is null or p_meters <= 0 or length(trim(coalesce(p_staff_name,''))) = 0 then
+  if p_meters is null or p_meters <= 0 or p_meters <> round(p_meters, 2) or length(trim(coalesce(p_staff_name,''))) = 0 then
     raise exception 'invalid_withdrawal' using errcode = '22023';
   end if;
 
@@ -231,7 +231,7 @@ begin
   if auth.uid() is null or not public.is_shop_member(p_shop_id) then
     raise exception 'not_authorized' using errcode = '42501';
   end if;
-  if p_new_meters is null or p_new_meters <= 0 or length(trim(coalesce(p_staff_name,''))) = 0 then
+  if p_new_meters is null or p_new_meters <= 0 or p_new_meters <> round(p_new_meters, 2) or length(trim(coalesce(p_staff_name,''))) = 0 then
     raise exception 'invalid_withdrawal' using errcode = '22023';
   end if;
 
