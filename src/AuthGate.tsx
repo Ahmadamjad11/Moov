@@ -91,7 +91,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     event.preventDefault()
     if (!supabase || !user || !shopName.trim()) return
     setBusy(true); setMessage('')
-    const { data, error } = await supabase.rpc('create_moov_shop', { p_name: shopName.trim() })
+    const { error } = await supabase.rpc('create_moov_shop', { p_name: shopName.trim() })
     setBusy(false)
     if (error) { setMessage(error.message); return }
     await loadMembership(user)
