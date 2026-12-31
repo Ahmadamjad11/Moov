@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { useMoovSession } from './AuthGate'
+import { supabase } from './lib/supabase'
 
 type Language = 'ar' | 'en'
 type Section = 'dashboard' | 'inventory' | 'withdrawals' | 'activity'
@@ -9,11 +11,9 @@ type Roll = { id: string; number: string; shadeId: string; initialMeters: number
 type Withdrawal = { id: string; rollId: string; meters: number; staff: string; customer: string; date: string; createdAt: string }
 type Activity = { id: string; action: string; details: string; date: string }
 type Store = { models: FabricModel[]; shades: Shade[]; rolls: Roll[]; withdrawals: Withdrawal[]; activities: Activity[] }
-const STORAGE_KEY = 'moov.inventory.v1'
 const emptyStore: Store = { models: [], shades: [], rolls: [], withdrawals: [], activities: [] }
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Amman', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const shiftDate = (date: string, days: number) => { const [year, month, day] = date.split('-').map(Number); const value = new Date(Date.UTC(year, month - 1, day + days)); return value.toISOString().slice(0, 10) }
-const uid = () => globalThis.crypto?.randomUUID?.() ?? String(Date.now()) + Math.random().toString(16).slice(2)
 const copy = {
   ar: {
     subtitle:'إدارة مخزون الأقمشة', dashboard:'الرئيسية', inventory:'المخزون', withdrawals:'السحوبات', activity:'سجل العمليات',
@@ -29,8 +29,7 @@ const copy = {
     noMatch:'لا توجد نتائج', invalid:'تأكد من صحة البيانات والكمية المتاحة.', confirmDelete:'متأكد من الحذف؟',
     onlyToday:'يمكن تعديل أو حذف سحب اليوم فقط.', editWithdrawal:'تعديل السحب', update:'تحديث', period:'الفترة',
     from:'من تاريخ', to:'إلى تاريخ', totalPeriod:'إجمالي الأمتار المسحوبة', export:'تصدير المخزون CSV (يفتح في Excel)',
-    localWarning:'حفظ محلي على هذا الجهاز والمتصفح فقط — لم يتم ربط قاعدة بيانات مشتركة بعد.',
-    theme:'تغيير المظهر', language:'تغيير اللغة', empty:'لا توجد بيانات بعد', roll:'الرولة',
+    localWarning:'البيانات محفوظة بشكل مشترك على قاعدة بيانات المتجر.', theme:'تغيير المظهر', language:'تغيير اللغة', empty:'لا توجد بيانات بعد', roll:'الرولة',
     modelAdded:'تمت إضافة موديل', shadeAdded:'تمت إضافة درجة', rollAdded:'تمت إضافة رولة', withdrawalAdded:'تم تسجيل السحب',
     withdrawalEdited:'تم تعديل السحب', deleted:'تم الحذف', metersUnit:'متر', noModel:'أضف موديل أولاً',
     select:'اختر', today:'اليوم', week:'آخر 7 أيام', month:'هذا الشهر', custom:'فترة مخصصة', notes:'التفاصيل',
@@ -50,25 +49,19 @@ const copy = {
     noMatch:'No results', invalid:'Check the details and available quantity.', confirmDelete:'Are you sure you want to delete?',
     onlyToday:'Only today\'s withdrawals can be edited or deleted.', editWithdrawal:'Edit withdrawal', update:'Update', period:'Period',
     from:'From', to:'To', totalPeriod:'Total meters withdrawn', export:'Export inventory CSV (Excel compatible)',
-    localWarning:'Saved locally on this device and browser only — shared database is not connected yet.',
-    theme:'Toggle appearance', language:'Change language', empty:'No data yet', roll:'Roll',
+    localWarning:'Data is shared securely through the shop database.', theme:'Toggle appearance', language:'Change language', empty:'No data yet', roll:'Roll',
     modelAdded:'Model added', shadeAdded:'Shade added', rollAdded:'Roll added', withdrawalAdded:'Withdrawal saved',
     withdrawalEdited:'Withdrawal updated', deleted:'Deleted', metersUnit:'m', noModel:'Add a model first',
     select:'Select', today:'Today', week:'Last 7 days', month:'This month', custom:'Custom range', notes:'Details',
     activityAdd:'Added', activityEdit:'Edited', activityDelete:'Deleted', remainingHint:'Remaining after withdrawal'
   }
 }
-function readStore(): Store {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? { ...emptyStore, ...JSON.parse(raw) } : emptyStore
-  } catch { return emptyStore }
-}
 export default function App() {
+  const { shopId, user } = useMoovSession()
   const [language, setLanguage] = useState<Language>('ar')
   const [dark, setDark] = useState(false)
   const [section, setSection] = useState<Section>('dashboard')
-  const [store, setStore] = useState<Store>(readStore)
+  const [store, setStore] = useState<Store>(emptyStore)
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
   const [modelName, setModelName] = useState('')
@@ -85,79 +78,104 @@ export default function App() {
   const [range, setRange] = useState('month')
   const [from, setFrom] = useState(today().slice(0,8)+'01')
   const [to, setTo] = useState(today())
+  const [loadingData, setLoadingData] = useState(true)
   const t = copy[language]
   const ar = language === 'ar'
 
-  useEffect(() => { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)) }, [store])
-  useEffect(() => { if (notice) { const timer = window.setTimeout(() => setNotice(''), 3200); return () => window.clearTimeout(timer) } }, [notice])
-  const log = (action: string, details: string): Activity => ({ id: uid(), action, details, date: new Date().toISOString() })
-  const update = (next: Store) => setStore(next)
-  const addModel = () => {
-    const name = modelName.trim()
-    if (!name || store.models.some(x => x.name.toLowerCase() === name.toLowerCase())) return
-    update({ ...store, models:[...store.models,{id:uid(),name}], activities:[log(t.activityAdd + ' · ' + t.model,name),...store.activities] })
-    setModelName(''); setNotice(t.modelAdded)
+  const refreshStore = async () => {
+    if (!supabase) return
+    const [modelsRes, shadesRes, rollsRes, withdrawalsRes, activityRes] = await Promise.all([
+      supabase.from('fabric_models').select('id,name').eq('shop_id',shopId).order('created_at'),
+      supabase.from('fabric_shades').select('id,model_id,name').eq('shop_id',shopId).order('created_at'),
+      supabase.from('fabric_rolls').select('id,roll_number,shade_id,initial_meters,remaining_meters,created_at').eq('shop_id',shopId).order('created_at',{ascending:false}),
+      supabase.from('fabric_withdrawals').select('id,roll_id,meters,staff_name,customer_name,withdrawal_date,created_at').eq('shop_id',shopId).order('created_at',{ascending:false}),
+      supabase.from('activity_logs').select('id,action,details,created_at').eq('shop_id',shopId).order('created_at',{ascending:false}).limit(200)
+    ])
+    const error = modelsRes.error || shadesRes.error || rollsRes.error || withdrawalsRes.error || activityRes.error
+    if (error) throw error
+    setStore({
+      models:(modelsRes.data??[]).map(x=>({id:x.id,name:x.name})),
+      shades:(shadesRes.data??[]).map(x=>({id:x.id,modelId:x.model_id,name:x.name})),
+      rolls:(rollsRes.data??[]).map(x=>({id:x.id,number:x.roll_number,shadeId:x.shade_id,initialMeters:Number(x.initial_meters),remainingMeters:Number(x.remaining_meters),createdAt:x.created_at})),
+      withdrawals:(withdrawalsRes.data??[]).map(x=>({id:x.id,rollId:x.roll_id,meters:Number(x.meters),staff:x.staff_name,customer:x.customer_name,date:x.withdrawal_date,createdAt:x.created_at})),
+      activities:(activityRes.data??[]).map(x=>({id:String(x.id),action:x.action,details:typeof x.details==='string'?x.details:JSON.stringify(x.details??{}),date:x.created_at}))
+    })
   }
-  const addShade = () => {
-    const name = shadeName.trim()
-    if (!shadeModel || !name || store.shades.some(x => x.modelId === shadeModel && x.name.toLowerCase() === name.toLowerCase())) return
-    const model = store.models.find(x=>x.id===shadeModel)?.name ?? ''
-    update({ ...store, shades:[...store.shades,{id:uid(),modelId:shadeModel,name}], activities:[log(t.activityAdd+' · '+t.shade,model+' / '+name),...store.activities] })
-    setShadeName(''); setNotice(t.shadeAdded)
+  const reportError = (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error)
+    setNotice(ar ? 'تعذر حفظ العملية: '+message : 'Could not save: '+message)
   }
-  const addRoll = () => {
-    const qty = Number(rollMeters), number = rollNo.trim()
-    if (!number || !rollShade || !Number.isFinite(qty) || qty <= 0 || store.rolls.some(x=>x.number.toLowerCase()===number.toLowerCase())) return
-    update({ ...store, rolls:[...store.rolls,{id:uid(),number,shadeId:rollShade,initialMeters:qty,remainingMeters:qty,createdAt:new Date().toISOString()}], activities:[log(t.activityAdd+' · '+t.roll,number+' · '+qty+' '+t.metersUnit),...store.activities] })
-    setRollNo(''); setRollMeters(''); setNotice(t.rollAdded)
+  const addActivity = async (action:string, details:string) => {
+    if (!supabase) throw new Error('Supabase is not configured')
+    const { error } = await supabase.from('activity_logs').insert({shop_id:shopId,actor_user_id:user.id,action,details:{text:details}})
+    if (error) throw error
   }
-  const saveWithdrawal = () => {
+  useEffect(() => {
+    let alive = true
+    setLoadingData(true)
+    refreshStore().catch(reportError).finally(()=>{if(alive)setLoadingData(false)})
+    return ()=>{alive=false}
+  }, [shopId])
+  useEffect(() => { if (notice) { const timer = window.setTimeout(() => setNotice(''), 4200); return () => window.clearTimeout(timer) } }, [notice])
+  const addModel = async () => {
+    const name=modelName.trim()
+    if(!name || store.models.some(x=>x.name.toLowerCase()===name.toLowerCase())) return
+    if(!supabase) return
+    try { const {error}=await supabase.from('fabric_models').insert({shop_id:shopId,name}); if(error) throw error; await addActivity('inventory.model_added',name); await refreshStore(); setModelName(''); setNotice(t.modelAdded) } catch(e){reportError(e)}
+  }
+  const addShade = async () => {
+    const name=shadeName.trim()
+    if(!shadeModel||!name||store.shades.some(x=>x.modelId===shadeModel&&x.name.toLowerCase()===name.toLowerCase())) return
+    if(!supabase) return
+    try { const {error}=await supabase.from('fabric_shades').insert({shop_id:shopId,model_id:shadeModel,name}); if(error) throw error; const model=store.models.find(x=>x.id===shadeModel)?.name??''; await addActivity('inventory.shade_added',model+' / '+name); await refreshStore(); setShadeName(''); setNotice(t.shadeAdded) } catch(e){reportError(e)}
+  }
+  const addRoll = async () => {
+    const qty=Number(rollMeters), number=rollNo.trim()
+    if(!number||!rollShade||!Number.isFinite(qty)||qty<=0||store.rolls.some(x=>x.number.toLowerCase()===number.toLowerCase())) return
+    if(!supabase) return
+    try { const {error}=await supabase.from('fabric_rolls').insert({shop_id:shopId,roll_number:number,shade_id:rollShade,initial_meters:qty}); if(error) throw error; await addActivity('inventory.roll_added',number+' · '+qty+' '+t.metersUnit); await refreshStore(); setRollNo(''); setRollMeters(''); setNotice(t.rollAdded) } catch(e){reportError(e)}
+  }
+  const saveWithdrawal = async () => {
     const qty=Number(withdrawMeters), roll=store.rolls.find(x=>x.id===withdrawRoll)
-    if (!roll || !Number.isFinite(qty) || qty<=0 || !staff.trim()) { setNotice(t.invalid); return }
-    if (!editing && qty>roll.remainingMeters) { setNotice(t.invalid); return }
-    if (editing) {
-      const old=store.withdrawals.find(x=>x.id===editing)
-      if (!old || old.date!==today()) { setNotice(t.onlyToday); return }
-      const oldRoll=store.rolls.find(x=>x.id===old.rollId)
-      if (!oldRoll) return
-      const restored=oldRoll.id===roll.id ? roll.remainingMeters+old.meters : roll.remainingMeters
-      if (qty>restored) { setNotice(t.invalid); return }
-      const rolls=store.rolls.map(x=>x.id===oldRoll.id ? {...x,remainingMeters:x.remainingMeters+old.meters-(oldRoll.id===roll.id?qty:0)} : x.id===roll.id ? {...x,remainingMeters:x.remainingMeters-qty} : x)
-      const withdrawals=store.withdrawals.map(x=>x.id===editing?{...x,rollId:roll.id,meters:qty,staff:staff.trim(),customer:customer.trim()}:x)
-      update({...store,rolls,withdrawals,activities:[log(t.activityEdit,roll.number+' · '+qty+' '+t.metersUnit),...store.activities]})
-      setNotice(t.withdrawalEdited)
-    } else {
-      update({...store,rolls:store.rolls.map(x=>x.id===roll.id?{...x,remainingMeters:x.remainingMeters-qty}:x),withdrawals:[{id:uid(),rollId:roll.id,meters:qty,staff:staff.trim(),customer:customer.trim(),date:today(),createdAt:new Date().toISOString()},...store.withdrawals],activities:[log(t.withdrawalAdded,roll.number+' · '+qty+' '+t.metersUnit),...store.activities]})
-      setNotice(t.withdrawalAdded)
-    }
-    setEditing(null); setWithdrawMeters(''); setStaff(''); setCustomer('')
+    if(!roll||!Number.isFinite(qty)||qty<=0||!staff.trim()){setNotice(t.invalid);return}
+    if(!editing&&qty>roll.remainingMeters){setNotice(t.invalid);return}
+    if(!supabase)return
+    try {
+      const result = editing
+        ? await supabase.rpc('edit_today_fabric_withdrawal',{p_shop_id:shopId,p_withdrawal_id:editing,p_new_roll_id:roll.id,p_new_meters:qty,p_staff_name:staff.trim(),p_customer_name:customer.trim()})
+        : await supabase.rpc('record_fabric_withdrawal',{p_shop_id:shopId,p_roll_id:roll.id,p_meters:qty,p_staff_name:staff.trim(),p_customer_name:customer.trim()})
+      if(result.error) throw result.error
+      await refreshStore()
+      setEditing(null);setWithdrawMeters('');setStaff('');setCustomer('')
+      setNotice(editing?t.withdrawalEdited:t.withdrawalAdded)
+    } catch(e){reportError(e)}
   }
-  const startEdit = (w: Withdrawal) => {
-    if (w.date!==today()) { setNotice(t.onlyToday); return }
-    setEditing(w.id); setWithdrawRoll(w.rollId); setWithdrawMeters(String(w.meters)); setStaff(w.staff); setCustomer(w.customer); setSection('withdrawals')
+  const startEdit = (w:Withdrawal) => {
+    if(w.date!==today()){setNotice(t.onlyToday);return}
+    setEditing(w.id);setWithdrawRoll(w.rollId);setWithdrawMeters(String(w.meters));setStaff(w.staff);setCustomer(w.customer);setSection('withdrawals')
   }
-  const deleteWithdrawal = (w: Withdrawal) => {
-    if (w.date!==today()) { setNotice(t.onlyToday); return }
-    if (!window.confirm(t.confirmDelete)) return
-    update({...store,rolls:store.rolls.map(x=>x.id===w.rollId?{...x,remainingMeters:x.remainingMeters+w.meters}:x),withdrawals:store.withdrawals.filter(x=>x.id!==w.id),activities:[log(t.activityDelete,w.id),...store.activities]})
-    setNotice(t.deleted)
+  const deleteWithdrawal = async (w:Withdrawal) => {
+    if(w.date!==today()){setNotice(t.onlyToday);return}
+    if(!window.confirm(t.confirmDelete)||!supabase)return
+    try { const {error}=await supabase.rpc('delete_today_fabric_withdrawal',{p_shop_id:shopId,p_withdrawal_id:w.id}); if(error)throw error; await refreshStore(); setNotice(t.deleted) } catch(e){reportError(e)}
   }
-  const deleteRoll = (r: Roll) => {
-    if (store.withdrawals.some(w=>w.rollId===r.id)) { setNotice(ar?'لا يمكن حذف رولة لها سحوبات مسجلة.':'Cannot delete a roll with withdrawal records.'); return }
-    if (!window.confirm(t.confirmDelete)) return
-    update({...store,rolls:store.rolls.filter(x=>x.id!==r.id),activities:[log(t.activityDelete,t.roll+' '+r.number),...store.activities]})
+  const deleteRoll = async (r:Roll) => {
+    if(store.withdrawals.some(w=>w.rollId===r.id)){setNotice(ar?'لا يمكن حذف رولة لها سحوبات مسجلة.':'Cannot delete a roll with withdrawal records.');return}
+    if(!window.confirm(t.confirmDelete)||!supabase)return
+    try { const {error}=await supabase.from('fabric_rolls').delete().eq('id',r.id).eq('shop_id',shopId);if(error)throw error;await addActivity('inventory.roll_deleted',r.number);await refreshStore();setNotice(t.deleted) } catch(e){reportError(e)}
   }
-  const deleteShade = (s: Shade) => {
-    if (store.rolls.some(r=>r.shadeId===s.id)) { setNotice(ar?'لا يمكن حذف درجة مرتبطة برولات.':'Cannot delete a shade that has rolls.'); return }
-    if (!window.confirm(t.confirmDelete)) return
-    update({...store,shades:store.shades.filter(x=>x.id!==s.id),activities:[log(t.activityDelete,t.shade+' '+s.name),...store.activities]})
+  const deleteShade = async (s:Shade) => {
+    if(store.rolls.some(r=>r.shadeId===s.id)){setNotice(ar?'لا يمكن حذف درجة مرتبطة برولات.':'Cannot delete a shade that has rolls.');return}
+    if(!window.confirm(t.confirmDelete)||!supabase)return
+    try { const {error}=await supabase.from('fabric_shades').delete().eq('id',s.id).eq('shop_id',shopId);if(error)throw error;await addActivity('inventory.shade_deleted',s.name);await refreshStore();setNotice(t.deleted) } catch(e){reportError(e)}
   }
-  const deleteModel = (m: FabricModel) => {
+  const deleteModel = async (m:FabricModel) => {
     const shadeIds=store.shades.filter(s=>s.modelId===m.id).map(s=>s.id)
-    if (store.rolls.some(r=>shadeIds.includes(r.shadeId))) { setNotice(ar?'لا يمكن حذف موديل يحتوي على رولات.':'Cannot delete a model that has rolls.'); return }
-    if (!window.confirm(t.confirmDelete)) return
-    update({...store,models:store.models.filter(x=>x.id!==m.id),shades:store.shades.filter(x=>x.modelId!==m.id),activities:[log(t.activityDelete,t.model+' '+m.name),...store.activities]})
+    if(store.rolls.some(r=>shadeIds.includes(r.shadeId))){setNotice(ar?'لا يمكن حذف موديل يحتوي على رولات.':'Cannot delete a model that has rolls.');return}
+    if(!window.confirm(t.confirmDelete)||!supabase)return
+    try { const {error}=await supabase.from('fabric_models').delete().eq('id',m.id).eq('shop_id',shopId);if(error)throw error;await addActivity('inventory.model_deleted',m.name);await refreshStore();setNotice(t.deleted) } catch(e){reportError(e)}
   }
+  const tDate = today()
   const filteredRolls = useMemo(()=>store.rolls.filter(r=>{
     const s=store.shades.find(x=>x.id===r.shadeId), m=store.models.find(x=>x.id===s?.modelId)
     return [r.number,s?.name,m?.name].some(v=>v?.toLowerCase().includes(query.toLowerCase()))
