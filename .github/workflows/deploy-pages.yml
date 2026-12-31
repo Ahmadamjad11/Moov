@@ -2,7 +2,7 @@ name: Deploy Moov preview
 
 on:
   push:
-    branches: [feature/dashboard-foundation]
+    branches: [main, feature/dashboard-foundation]
   workflow_dispatch:
 
 permissions:
