@@ -1,16 +1,29 @@
 # Moov — Fabric Inventory
 
-A mobile-first, Arabic-first fabric inventory and cutting-usage system for zebra and roller-blind workshops.
+Arabic-first inventory management for zebra and curtain fabric rolls.
 
-## Project status
+## Current application
+- Responsive dashboard with Arabic/English and light/dark themes.
+- Supabase email authentication and shop membership (owner/staff).
+- Shared shop data for fabric models, shades, numbered rolls, withdrawals, and activity history.
+- Record withdrawals against a selected roll; the database checks available meters atomically.
+- Record staff name and optional customer name.
+- Edit or delete today's withdrawals only; historical withdrawals remain locked.
+- Filter withdrawal totals by today, last 7 days, current month, or a custom date range.
+- Export the inventory list as CSV, compatible with spreadsheet applications.
+- Fabric remnants/offcuts are intentionally not tracked as stock in this phase. Using an offcut does not create another stock deduction.
 
-Initial project setup. The first release will focus on fabric models, shades, individual rolls, stock withdrawals, staff permissions, audit history, Excel import/export, and offline-first operation.
+## Database and environment
+The shared schema is in `supabase/migrations/`. The frontend reads these Vite environment variables:
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
 
-## Planned technical direction
+Use the Supabase publishable key only in the browser. Never expose the `service_role` key or database password. GitHub Actions receives the two Vite values from repository secrets during CI builds.
 
-- Progressive Web App (PWA) for phones and computers.
-- Local offline storage with a queued synchronization workflow.
-- Central database and authentication for shared multi-device use.
-- Arabic RTL by default, with English and light/dark themes.
+## Current validation status
+The latest GitHub Actions run passed TypeScript checking and the production Vite build. The frontend has been wired to Supabase Auth and the shared tables/RPCs, but a real browser test of registration, owner setup, inventory changes, and two-device synchronization is still required before using Moov as the shop's authoritative stock ledger.
 
-Implementation details will be finalized and documented before production data is used.
+The PWA shell is enabled. Offline inventory entry and offline synchronization are not implemented.
+
+## Staff setup
+Email accounts can register/sign in. The first signed-in user creates the shop and becomes its owner. Staff membership is currently managed through the Supabase database; an in-app staff invitation/management screen is not yet implemented.
