@@ -98,7 +98,7 @@ export default function App() {
       shades:(shadesRes.data??[]).map(x=>({id:x.id,modelId:x.model_id,name:x.name})),
       rolls:(rollsRes.data??[]).map(x=>({id:x.id,number:x.roll_number,shadeId:x.shade_id,initialMeters:Number(x.initial_meters),remainingMeters:Number(x.remaining_meters),createdAt:x.created_at})),
       withdrawals:(withdrawalsRes.data??[]).map(x=>({id:x.id,rollId:x.roll_id,meters:Number(x.meters),staff:x.staff_name,customer:x.customer_name,date:x.withdrawal_date,createdAt:x.created_at})),
-      activities:(activityRes.data??[]).map(x=>({id:String(x.id),action:x.action,details:typeof x.details==='string'?x.details:JSON.stringify(x.details??{}),date:x.created_at}))
+      activities:(activityRes.data??[]).map(x=>({id:String(x.id),action:x.action,details:typeof x.details==='string'?x.details:((x.details as {text?:string}|null)?.text??JSON.stringify(x.details??{})),date:x.created_at}))
     })
   }
   const reportError = (error: unknown) => {
@@ -173,7 +173,7 @@ export default function App() {
     const shadeIds=store.shades.filter(s=>s.modelId===m.id).map(s=>s.id)
     if(store.rolls.some(r=>shadeIds.includes(r.shadeId))){setNotice(ar?'لا يمكن حذف موديل يحتوي على رولات.':'Cannot delete a model that has rolls.');return}
     if(!window.confirm(t.confirmDelete)||!supabase)return
-    try { const {error}=await supabase.from('fabric_models').delete().eq('id',m.id).eq('shop_id',shopId);if(error)throw error;await addActivity('inventory.model_deleted',m.name);await refreshStore();setNotice(t.deleted) } catch(e){reportError(e)}
+    try { if(shadeIds.length){const shadesDelete=await supabase.from('fabric_shades').delete().eq('shop_id',shopId).in('id',shadeIds);if(shadesDelete.error)throw shadesDelete.error} const {error}=await supabase.from('fabric_models').delete().eq('id',m.id).eq('shop_id',shopId);if(error)throw error;await addActivity('inventory.model_deleted',m.name);await refreshStore();setNotice(t.deleted) } catch(e){reportError(e)}
   }
   const tDate = today()
   const filteredRolls = useMemo(()=>store.rolls.filter(r=>{
@@ -197,8 +197,9 @@ export default function App() {
     <header className="topbar"><div className="brand"><div className="brand-mark">M</div><div><strong>Moov</strong><span>{t.subtitle}</span></div></div><div className="toolbar"><button className="icon-button" onClick={()=>setDark(!dark)} aria-label={t.theme}>{dark?'☀':'☾'}</button><button className="language-button" onClick={()=>setLanguage(ar?'en':'ar')}>{ar?'EN':'عربي'}</button></div></header>
     <div className="workspace"><aside className="sidebar"><div className="nav-caption">{t.dashboard}</div><nav>{nav.map(n=><button key={n.id} className={section===n.id?'nav-item active':'nav-item'} onClick={()=>setSection(n.id)}><span className="nav-icon">{n.icon}</span><span>{n.label}</span></button>)}</nav><div className="sidebar-note"><span className="note-icon">!</span><strong>{ar?'تنبيه التخزين':'Storage notice'}</strong><p>{t.localWarning}</p></div></aside>
     <section className="main-content">
+      {loadingData&&<div className="notice" role="status">{ar?'جاري تحميل بيانات المتجر...':'Loading shop data...'}</div>}
       {notice&&<div className="notice" role="status">{notice}</div>}
-      {section==='dashboard'&&<><div className="page-heading"><div><div className="eyebrow">{t.dashboard}</div><h1>{t.welcome}</h1><p>{t.intro}</p></div><span className="live-status"><i/>{ar?'تجريبي محلي':'Local prototype'}</span></div>
+      {section==='dashboard'&&<><div className="page-heading"><div><div className="eyebrow">{t.dashboard}</div><h1>{t.welcome}</h1><p>{t.intro}</p></div><span className="live-status"><i/>{ar?'متصل بقاعدة البيانات':'Database connected'}</span></div>
         <div className="stats-grid">{[[t.rolls,String(store.rolls.length)],[t.meters,store.rolls.reduce((s,r)=>s+r.remainingMeters,0).toFixed(2)],[t.todayOut,todayTotal.toFixed(2)],[t.models,String(store.models.length)]].map(([label,value])=><article className="stat-card" key={label}><div className="stat-top"><span>{label}</span><span className="stat-icon">◈</span></div><strong className="stat-value">{value}</strong><small>{t.metersUnit}</small></article>)}</div>
         <section className="section-block"><div className="section-title"><h2>{t.quick}</h2></div><div className="quick-grid"><button className="quick-card" onClick={()=>setSection('inventory')}><span className="quick-icon">▤</span><strong>{t.manage}</strong><small>{t.addModel} · {t.addShade} · {t.addRoll}</small></button><button className="quick-card" onClick={()=>setSection('withdrawals')}><span className="quick-icon">↘</span><strong>{t.record}</strong><small>{t.rollNo} · {t.metersTaken}</small></button><button className="quick-card" onClick={()=>setSection('activity')}><span className="quick-icon">◷</span><strong>{t.history}</strong><small>{t.totalPeriod}</small></button></div></section>
         <section className="section-block activity-panel"><div className="section-title"><h2>{t.latest}</h2></div>{store.activities.length?store.activities.slice(0,5).map(a=><div className="activity-row" key={a.id}><strong>{a.action}</strong><span>{a.details}</span><small>{new Date(a.date).toLocaleString(ar?'ar-JO':'en-US')}</small></div>):<div className="empty-state"><strong>{t.noActivity}</strong></div>}</section>
