@@ -316,3 +316,30 @@ revoke all on function public.delete_today_fabric_withdrawal(uuid,uuid) from pub
 grant execute on function public.record_fabric_withdrawal(uuid,uuid,numeric,text,text) to authenticated;
 grant execute on function public.edit_today_fabric_withdrawal(uuid,uuid,uuid,numeric,text,text) to authenticated;
 grant execute on function public.delete_today_fabric_withdrawal(uuid,uuid) to authenticated;
+
+
+-- First-time shop setup: the signed-in creator becomes the shop owner.
+create or replace function public.create_moov_shop(p_name text)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  v_shop_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'not_authenticated' using errcode = '42501';
+  end if;
+  if length(trim(coalesce(p_name,''))) = 0 then
+    raise exception 'shop_name_required' using errcode = '22023';
+  end if;
+  insert into public.shops(name) values (trim(p_name)) returning id into v_shop_id;
+  insert into public.shop_members(shop_id,user_id,role) values (v_shop_id,auth.uid(),'owner');
+  insert into public.activity_logs(shop_id,actor_user_id,action,details)
+    values(v_shop_id,auth.uid(),'shop.created',jsonb_build_object('name',trim(p_name)));
+  return v_shop_id;
+end;
+$$;
+revoke all on function public.create_moov_shop(text) from public;
+grant execute on function public.create_moov_shop(text) to authenticated;
