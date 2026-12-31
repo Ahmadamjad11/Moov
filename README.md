@@ -20,3 +20,9 @@ The PWA shell may load as an installed web app, but offline inventory entry and 
 
 ## Validation
 A GitHub Actions workflow is included to run `npm run build` on pushes and pull requests. A successful run is required before treating this branch as build-verified.
+
+
+## Shared database foundation (prepared, not connected yet)
+A Supabase/PostgreSQL migration is available at `supabase/migrations/20261231000000_initial_schema.sql`, with setup instructions in `supabase/README.md`. It includes shop membership and row-level security, owner/staff roles, atomic stock-safe withdrawal functions, and the agreed Asia/Amman same-day edit/delete rule.
+
+**Important:** The current React application still uses browser local storage. The migration has not been applied to a live Supabase project, and the frontend is not yet connected to authentication or the database. Do not use the prototype as the authoritative shop ledger until that integration is complete and tested.
