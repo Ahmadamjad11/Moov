@@ -1,30 +1,37 @@
 # Supabase setup for Moov
 
-This migration creates the first shared PostgreSQL schema. It does not connect the React app automatically; frontend authentication and API wiring are a separate implementation step.
+The shared Supabase schema and the React frontend integration are present on the `feature/dashboard-foundation` branch. The frontend has passed the production build, but browser-level and multi-user acceptance testing is still pending.
 
-## 1. Create a free Supabase project
-1. Create a project in Supabase.
+## 1. Database
+1. Create/open the Moov Supabase project.
 2. Open **SQL Editor**.
-3. Run the complete migration in `migrations/20261231000000_initial_schema.sql`.
-4. In **Authentication → Providers**, enable Email sign-in.
+3. Run `migrations/20261231000000_initial_schema.sql`.
+4. Run `migrations/20261231010000_activity_insert_policy.sql`.
+5. In **Authentication → Providers**, enable Email sign-in and allow new users to sign up.
 
-## 2. Create the first shop owner
-1. Register the owner's account through Supabase Auth (the app's sign-in screen will be added in the next integration step, or create the user in the Supabase dashboard for initial setup).
-2. Once the user exists, call the `create_moov_shop` RPC while authenticated, passing the shop name. The creator is assigned the `owner` role automatically.
+## 2. Frontend environment
+Configure these values as GitHub repository Actions secrets:
+- `VITE_SUPABASE_URL`
+- `VITE_SUPABASE_PUBLISHABLE_KEY`
 
-Do not put the Supabase `service_role` key in the browser or in a Vite `VITE_*` variable.
+The frontend uses the publishable key. Never put the `service_role` key or database password in browser code, a `VITE_*` variable, or Git.
 
-## 3. Staff accounts
-An owner can add an existing authenticated user to `shop_members` with role `staff`. The owner can enable `staff_can_manage_inventory` on the shop to allow staff to add/edit inventory master data (models, shades and rolls). Otherwise staff can read inventory and record withdrawals.
+## 3. First owner
+1. Open the app and register using the owner's email and password.
+2. If email confirmation is enabled, confirm the email, then sign in.
+3. Enter the shop name when prompted. The `create_moov_shop` RPC creates the shop and assigns the signed-in user the `owner` role.
 
-## Database safeguards included
-- Every record belongs to a shop; row-level security isolates shops.
+## 4. Staff accounts
+Staff can register with their own email. An owner must currently add each existing authenticated user's UUID to `public.shop_members` with the shop ID and role `staff` in Supabase. An in-app invitation and staff-management screen is not implemented yet. Staff can read the shop inventory and record withdrawals; inventory management is controlled by `shops.staff_can_manage_inventory`.
+
+## Database safeguards
+- Row-level security isolates every shop's records.
 - Roll numbers are unique within a shop (case-insensitive).
 - Shade names are unique within a model (case-insensitive).
-- Withdrawal RPCs lock the roll row and check available meters inside one transaction, preventing two simultaneous staff withdrawals from overspending the same roll.
-- Historical withdrawals cannot be edited or deleted; only withdrawals dated today in Asia/Amman can be changed.
-- Changing/deleting a same-day withdrawal restores/deducts the relevant roll balance atomically.
+- Withdrawal RPCs lock the roll row and check available meters in one transaction, preventing simultaneous withdrawals from overspending a roll.
+- Only withdrawals dated today in Asia/Amman can be edited or deleted.
+- Editing/deleting a same-day withdrawal adjusts stock atomically.
 - Offcuts/remnants are intentionally not tracked as separate stock.
 
-## Not yet complete
-The current React screens still use browser local storage. They are not yet connected to Supabase Auth or these tables/RPCs. Until that integration and multi-user testing are complete, this schema is a prepared backend foundation, not a live system. Do not enter operational shop stock into the current browser-only prototype.
+## Before operational use
+The production build passing confirms compilation, not runtime correctness. Test owner registration, shop creation, inventory creation, withdrawals, same-day edit/delete, and two separate accounts/devices seeing the same stock before relying on Moov for real shop operations.
